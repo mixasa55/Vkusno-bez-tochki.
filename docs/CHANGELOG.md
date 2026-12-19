@@ -2,6 +2,20 @@
 
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [0.2.0] – 2026-12-18
+
+Каркас сервиса (ЛР 3А, модуль 07).
+
+### Добавлено
+
+- Приложение FastAPI, собираемое фабрикой `create_app(settings)`; точка входа `python -m recipes`
+- Настройки через `pydantic-settings`: обязательный `DATABASE_URL`, `extra="forbid"`, быстрый отказ при неверном порте
+- Структурный JSON-журнал (structlog) с `request_id` — `NFR-02`
+- `GET /health` и `GET /version`
+- `Dockerfile` (uv, слои зависимостей до кода, непользователь `appuser`) и `compose.yaml` с PostgreSQL 17 и пробой готовности
+- Конвейер: форматтер, линтер, `mypy`, тесты с порогом покрытия 70 %, сборка образа
+- 24 теста настроек и обработчиков
+
 ## [Не выпущено]
 
 ### Добавлено

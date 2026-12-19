@@ -1,0 +1,41 @@
+name: recipes
+
+services:
+  api:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-0.0.0-dev}
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgresql://recipes:recipes@db:5432/recipes
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      PORT: 8080
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: recipes
+      POSTGRES_PASSWORD: recipes
+      POSTGRES_DB: recipes
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recipes -d recipes"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    # The port is not published: the service reaches the database over
+    # the internal Compose network. Uncomment to connect from the host.
+    # ports:
+    #   - "5432:5432"
+
+volumes:
+  pgdata:
