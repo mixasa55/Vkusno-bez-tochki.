@@ -30,8 +30,53 @@ jobs:
       - name: Type check
         run: uv run mypy src/
 
+      - name: Domain layer stays independent
+        run: |
+          if grep -rn "fastapi\|asyncpg\|httpx" src/recipes/domain src/recipes/services; then
+            echo "Предметная логика не должна зависеть от каркаса и драйверов"
+            exit 1
+          fi
+
       - name: Tests
         run: uv run pytest --cov=src/recipes --cov-report=term-missing --cov-fail-under=70
+
+  language:
+    name: Glossary matches the code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every code name from the glossary exists in the code
+        run: |
+          set -euo pipefail
+          failed=0
+          # Only the first table (terms); column 3 is "name in code",
+          # column 6 is "state": a row with a non-empty state is not implemented yet.
+          names=$(awk -F'|' '
+            /^\| *Термин *\|/ && !seen { seen = 1; in_table = 1; next }
+            in_table && /^\|[ :-]+\|/  { next }
+            in_table && !/^\|/         { exit }
+            in_table {
+              state = $6; gsub(/[ \t]/, "", state)
+              if (state == "" && match($3, /`[A-Za-z_][A-Za-z0-9_]*`/))
+                print substr($3, RSTART + 1, RLENGTH - 2)
+            }
+          ' docs/domain/ubiquitous-language.md | sort -u)
+          for name in $names; do
+            grep -rqw "$name" src/ || { echo "В коде нет: $name"; failed=1; }
+          done
+          exit $failed
+
+      - name: Forbidden words do not appear in the code
+        run: |
+          set -euo pipefail
+          failed=0
+          for word in Manager Data Helper Util Info Processor; do
+            if grep -rnE "class [A-Za-z]*${word}\b" src/; then
+              echo "Имя не из языка предметной области: *${word}"
+              failed=1
+            fi
+          done
+          exit $failed
 
   image:
     name: Docker image builds
