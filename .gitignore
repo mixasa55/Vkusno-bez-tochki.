@@ -22,6 +22,15 @@ node_modules/
 __pycache__/
 *.pyc
 
+# Python-проект: окружение, кеши, отчёты
+.venv/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
 # Логи и временные файлы
 *.log
 tmp/
