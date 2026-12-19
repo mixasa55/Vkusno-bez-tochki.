@@ -4,7 +4,7 @@ import structlog
 from fastapi import FastAPI
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from recipes.api import system
+from recipes.api import recipes, system
 from recipes.api.middleware import request_context
 from recipes.config import Settings, get_settings
 from recipes.logging import configure_logging
@@ -27,6 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(BaseHTTPMiddleware, dispatch=request_context)
     app.include_router(system.router)
+    app.include_router(recipes.router)
 
     app.dependency_overrides.setdefault(get_settings, lambda: settings)
 

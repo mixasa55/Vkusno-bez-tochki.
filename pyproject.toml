@@ -26,6 +26,14 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF"]
+# Тексты домена, ошибки и документация на русском: RUF001-RUF003 считают
+# кириллические буквы-двойники латинских двусмысленными. Отключено осознанно.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+# Исключения домена названы по нарушенному правилу (InvalidTitle), а не по
+# суффиксу Error; все наследуют DomainError.
+"src/recipes/domain/errors.py" = ["N818"]
 
 [tool.mypy]
 python_version = "3.14"
