@@ -98,9 +98,14 @@ def author(client, accounts):
     return client
 
 
+KNOWN_LEVELS = {"unit", "integration", "contract", "e2e"}
+
+
 def pytest_collection_modifyitems(items):
     for item in items:
         level = item.path.parent.name
+        if level not in KNOWN_LEVELS:
+            level = "unit"
         item.add_marker(getattr(pytest.mark, level))
         if level != "unit":
             item.add_marker(pytest.mark.slow)
