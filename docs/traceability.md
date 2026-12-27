@@ -58,15 +58,15 @@
 
 ## 0.9.0 · Проверка
 
-И-1–И-10, NFR-03 → migrations, tests/test_postgres.py, scripts/plans.sql.
+И-1–И-10, NFR-03 → migrations, tests/integration/test_postgres.py, scripts/plans.sql.
 
 ## 0.9.1 · Проверка
 
-И-2 → tests/test_migrations.py, двусторонняя запись на 0004.
+И-2 → tests/integration/test_migrations.py, двусторонняя запись на 0004.
 
 ## 0.9.2 · Проверка
 
-NFR-03 → tests/test_migrations.py, три цикла и проверка данных.
+NFR-03 → tests/integration/test_migrations.py, три цикла и проверка данных.
 
 ## 0.10.0 · Проверка
 
