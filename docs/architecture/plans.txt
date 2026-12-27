@@ -1,0 +1,56 @@
+BEGIN
+CREATE TABLE
+INSERT 0 10000
+ANALYZE
+                                                   QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------
+ Limit  (cost=309.01..309.01 rows=1 width=24) (actual time=0.660..0.661 rows=1 loops=1)
+   ->  Sort  (cost=309.01..309.01 rows=1 width=24) (actual time=0.659..0.659 rows=1 loops=1)
+         Sort Key: collected_at DESC
+         Sort Method: quicksort  Memory: 25kB
+         ->  Seq Scan on sample  (cost=0.00..309.00 rows=1 width=24) (actual time=0.635..0.635 rows=1 loops=1)
+               Filter: ((source_status <> 'failed'::text) AND (collected_at <= now()) AND (valid_until > now()))
+               Rows Removed by Filter: 9999
+ Planning Time: 0.214 ms
+ Execution Time: 0.681 ms
+(9 rows)
+
+CREATE INDEX
+                                                         QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=8.32..8.33 rows=1 width=24) (actual time=0.030..0.031 rows=1 loops=1)
+   ->  Sort  (cost=8.32..8.33 rows=1 width=24) (actual time=0.030..0.030 rows=1 loops=1)
+         Sort Key: collected_at DESC
+         Sort Method: quicksort  Memory: 25kB
+         ->  Index Scan using latest on sample  (cost=0.29..8.31 rows=1 width=24) (actual time=0.021..0.021 rows=1 loops=1)
+               Index Cond: (valid_until > now())
+               Filter: (collected_at <= now())
+ Planning Time: 0.108 ms
+ Execution Time: 0.047 ms
+(9 rows)
+
+CREATE TABLE
+INSERT 0 10000
+ANALYZE
+                                                QUERY PLAN
+----------------------------------------------------------------------------------------------------------
+ Seq Scan on composition  (cost=0.00..209.00 rows=10 width=16) (actual time=0.007..0.416 rows=10 loops=1)
+   Filter: (ingredient_id = 'ing-5'::text)
+   Rows Removed by Filter: 9990
+ Planning Time: 0.110 ms
+ Execution Time: 0.422 ms
+(5 rows)
+
+CREATE INDEX
+                                                    QUERY PLAN
+------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on composition  (cost=4.36..34.14 rows=10 width=16) (actual time=0.026..0.029 rows=10 loops=1)
+   Recheck Cond: (ingredient_id = 'ing-5'::text)
+   Heap Blocks: exact=10
+   ->  Bitmap Index Scan on product  (cost=0.00..4.36 rows=10 width=0) (actual time=0.021..0.022 rows=10 loops=1)
+         Index Cond: (ingredient_id = 'ing-5'::text)
+ Planning Time: 0.104 ms
+ Execution Time: 0.050 ms
+(7 rows)
+
+ROLLBACK

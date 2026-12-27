@@ -1,0 +1,17 @@
+name: Alias published version
+on:
+  push:
+    tags: ["v*"]
+permissions: {contents: read, packages: write}
+jobs:
+  alias:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/recipes
+          docker buildx imagetools create --prefer-index=false -t "$repo:$GITHUB_REF_NAME" "$repo:sha-$GITHUB_SHA"
+          docker buildx imagetools create --prefer-index=false -t "$repo-web:$GITHUB_REF_NAME" "$repo-web:sha-$GITHUB_SHA"

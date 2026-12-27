@@ -1,0 +1,68 @@
+name: recipes-stage
+x-app: &app
+  image: ${RECIPE_IMAGE:?image digest required}
+  environment:
+    ENVIRONMENT: production
+    DATABASE_URL: postgresql://recipes:${DB_PASSWORD:?}@db:5432/recipes
+    BROKER_URL: amqp://recipes:${MQ_PASSWORD:?}@broker:5672/
+    CACHE_URL: redis://cache:6379/0
+    SIGNING_KEY: ${SIGNING_KEY:?}
+    WEB_ORIGIN: ${WEB_ORIGIN:?}
+  mem_limit: 512m
+  cpus: 1
+  restart: unless-stopped
+  depends_on:
+    db: {condition: service_healthy}
+services:
+  frontend:
+    image: ${WEB_IMAGE:?web digest required}
+    ports: ["127.0.0.1:3001:8080"]
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_started}
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8080:8080"]
+  worker:
+    <<: *app
+    command: ["python","-m","recipes.worker"]
+    healthcheck: {disable: true}
+  importer:
+    <<: *app
+    command: ["python","scripts/importer.py"]
+    healthcheck: {disable: true}
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: recipes
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: recipes
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    mem_limit: 768m
+    cpus: 1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "recipes"]
+      interval: 3s
+      timeout: 2s
+      retries: 12
+  broker:
+    image: rabbitmq:4-alpine
+    hostname: broker
+    environment:
+      RABBITMQ_DEFAULT_USER: recipes
+      RABBITMQ_DEFAULT_PASS: ${MQ_PASSWORD:?}
+    volumes: ["brokerdata:/var/lib/rabbitmq"]
+    mem_limit: 768m
+    cpus: 1
+    restart: unless-stopped
+  cache:
+    image: redis:8-alpine
+    mem_limit: 192m
+    cpus: 0.5
+    restart: unless-stopped
+volumes:
+  pgdata:
+  brokerdata:

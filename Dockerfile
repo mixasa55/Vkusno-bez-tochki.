@@ -1,33 +1,23 @@
-FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim
-
-# uv settings: install into the system environment, copy instead of hardlink
-ENV UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
-
+FROM python:3.14-alpine AS builder
+COPY --from=ghcr.io/astral-sh/uv:python3.14-bookworm-slim /usr/local/bin/uv /usr/local/bin/uv
+ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
-
-# Dependencies go first, before the source code: the layer is reused
-# as long as pyproject.toml and uv.lock stay unchanged.
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 
-# The source code changes most often, so it is copied last.
-COPY README.md ./
-COPY src/ ./src/
-RUN uv sync --frozen --no-dev
-
-# The process must not run as root.
-RUN useradd --create-home --uid 10001 appuser \
-    && chown -R appuser:appuser /app
-USER appuser
-
-ENV PATH="/app/.venv/bin:$PATH"
-EXPOSE 8080
-
-# The version is injected at build time: --build-arg APP_VERSION=$(git describe --tags)
+FROM python:3.14-alpine AS runtime
+RUN apk upgrade --no-cache
+WORKDIR /app
+ENV PATH="/app/.venv/bin:$PATH" PYTHONPATH="/app/src" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY --from=builder /app/.venv /app/.venv
+COPY alembic.ini .
+COPY migrations ./migrations
+COPY seeds ./seeds
+COPY scripts ./scripts
+COPY src ./src
 ARG APP_VERSION=0.0.0-dev
 ENV APP_VERSION=$APP_VERSION
-
+USER 10001:10001
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 CMD ["python","-c","from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health',timeout=2)"]
 CMD ["python", "-m", "recipes"]

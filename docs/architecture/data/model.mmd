@@ -17,7 +17,7 @@ erDiagram
         timestamptz created_at
     }
     INGREDIENT {
-        uuid id PK
+        varchar id PK
         varchar name UK
         varchar category
         numeric kcal_per_100g ">= 0 (И-1)"
@@ -29,8 +29,8 @@ erDiagram
     }
     RECIPE_INGREDIENT {
         uuid recipe_id PK,FK "составной PK: один ингредиент в составе один раз (И-6)"
-        uuid ingredient_id PK,FK
-        numeric amount_g "граммов на порцию, > 0 (И-4)"
+        varchar ingredient_id PK,FK
+        numeric amount_g "граммов на всё блюдо, > 0 (И-4)"
         boolean is_optional "не входит в расчёт стоимости докупки"
         timestamptz created_at
     }
@@ -47,7 +47,7 @@ erDiagram
     STORE_PRODUCT {
         uuid id PK
         uuid store_id FK
-        uuid ingredient_id FK "ссылка на чужой агрегат по ID (И-9)"
+        varchar ingredient_id FK "ссылка на чужой агрегат по ID (И-9)"
         varchar title
         timestamptz created_at
     }

@@ -1,0 +1,311 @@
+import { test, expect } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+async function check(page) {
+    // Axe должен измерять итоговые цвета после проявления окна.
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)))
+
+    const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze()
+    expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
+}
+test('WCAG 2.1 A/AA, клавиатура и мобильный экран', async ({ page }) => {
+    await page.goto('/')
+    const card = page.getByRole('link', { name: /Курица с рисом и томатами/ })
+    await expect(card).toBeVisible()
+    await page.keyboard.press('Tab')
+    await expect(page.getByText('К содержанию')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#main')).toHaveCSS('outline-style', 'none')
+    await page.keyboard.press('Tab')
+    await expect(page.getByLabel('Ингредиенты через запятую')).toBeFocused()
+    await check(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const strip = page.locator('.chips')
+    expect(
+        await strip.evaluate(
+            (el) =>
+                el.scrollWidth > el.clientWidth &&
+                new Set([...el.children].map((c) => c.offsetTop)).size === 1,
+        ),
+    ).toBe(true)
+    await page.getByRole('button', { name: 'сыр', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: 'масло', exact: true })).toBeInViewport({ ratio: 1 })
+    await check(page)
+    await card.click()
+    await expect(page.getByText('Как приготовить')).toBeVisible()
+    await check(page)
+    await page.getByRole('link', { name: 'Мой рецепт' }).click()
+    await expect(page.getByRole('dialog', { name: 'Вход для автора' })).toBeVisible()
+    await expect(page.getByLabel('Пароль')).toBeVisible()
+    await check(page)
+    await page.getByLabel('Логин').fill(process.env.DEMO_LOGIN || 'demo')
+    await page.getByLabel('Пароль').fill(process.env.DEMO_PASSWORD)
+    await page.getByRole('button', { name: 'Войти' }).click()
+    await expect(page.getByLabel('Название')).toBeVisible()
+    await check(page)
+    await page.getByRole('button', { name: 'Закрыть' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Мой рецепт' })).toBeFocused()
+    await page.getByRole('button', { name: 'Выйти' }).click()
+})
+test('сортировка, смена темы и отметка шагов', async ({ page }) => {
+    await page.goto('/')
+    const first = page.locator('.card').first()
+    await expect(first).toContainText('Курица с рисом и томатами')
+    await expect(page.getByRole('dialog')).not.toBeVisible()
+    const field = page.getByLabel('Ингредиенты через запятую')
+    await expect(field).toHaveValue('')
+    await expect(page.locator('.card')).toHaveCount(9)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await field.fill('курица, рис')
+    await field.press('Enter')
+    await expect(page.locator('.card')).toHaveCount(2)
+    const sort = page.getByRole('radiogroup', { name: 'Сортировка рецептов' })
+    const original = await first.elementHandle()
+    await sort.getByLabel('Быстрее').check()
+    expect(await original.evaluate((el) => el.isConnected && getComputedStyle(el).opacity === '1')).toBe(
+        true,
+    )
+    await expect(first).toContainText('Рис с курицей и яйцом')
+    await sort.getByLabel('Меньше ккал').check()
+    await expect(first).toContainText('Курица с рисом и томатами')
+    await page.getByRole('button', { name: 'Включить тёмную тему' }).click()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Включить светлую тему' })).toBeVisible()
+    await expect(first).toBeVisible()
+    await check(page)
+    await page.screenshot({ path: 'test-results/dark.png', fullPage: true, animations: 'disabled' })
+    await first.click()
+    const step = page.getByRole('checkbox').first()
+    await step.focus()
+    await page.keyboard.press('Space')
+    await expect(step).toBeChecked()
+    await check(page)
+    await step.click()
+    await expect(step).not.toBeChecked()
+})
+
+async function tab(page, target, key = 'Tab') {
+    await page.keyboard.press(key)
+    await expect(target).toBeFocused({ timeout: 2000 })
+    expect(
+        await target.evaluate((el) => {
+            for (let node = el; node; node = node.parentElement) {
+                const style = getComputedStyle(node)
+                if (
+                    style.outlineStyle !== 'none' &&
+                    parseFloat(style.outlineWidth) >= 2 &&
+                    style.outlineColor !== 'transparent'
+                )
+                    return true
+            }
+            return false
+        }),
+    ).toBe(true)
+}
+
+test('только клавиатура — порядок, фокус, ошибка, поиск и сохранение', async ({ page }) => {
+    const button = (name) => page.getByRole('button', { name })
+    const link = (name) => page.getByRole('link', { name })
+    const label = (name) => page.getByLabel(name)
+    const enter = () => page.keyboard.press('Enter')
+    const type = (text) => page.keyboard.insertText(text)
+    const field = label('Ингредиенты через запятую')
+    await page.goto('/')
+    await expect(page.locator('.card')).toHaveCount(9)
+    await expect(
+        page.locator('[tabindex]').evaluateAll((nodes) => nodes.every((el) => el.tabIndex <= 0)),
+    ).resolves.toBeTruthy()
+    await tab(page, link('К содержанию'))
+    await tab(page, link('Вкусно без точки'))
+    await tab(page, button('Включить тёмную тему'))
+    await tab(page, button('Скрыть фотографии'))
+    await tab(page, link('Мой рецепт'))
+    await tab(page, field)
+    await type('рис, рис')
+    await enter()
+    await expect(page.getByRole('alert')).toContainText('Уберите повтор')
+    await page.keyboard.press('Control+a')
+    await type('курица, рис')
+    await enter()
+    await expect(page.getByRole('status')).toContainText('Найдено рецептов 2')
+    await tab(page, button('Очистить поиск'))
+    await tab(page, button('Найти рецепты'))
+    for (const name of ['курица', 'рис', 'помидоры', 'яйца', 'сыр', 'масло'])
+        await tab(page, button(name))
+    await tab(page, button('КБЖУ'))
+    await enter()
+    await expect(button('Закрыть')).toBeFocused()
+    for (const [name, unit] of [
+        ['Калории', 'ккал'],
+        ['Белок', 'г'],
+    ]) {
+        for (const bound of ['от', 'до']) await tab(page, label(name + ' ' + bound + ', ' + unit))
+        for (const bound of ['от', 'до']) await tab(page, label(name + ' ' + bound + ' — ползунок'))
+    }
+    await tab(page, button('Сбросить фильтры'))
+    await tab(page, button('Применить'))
+    await page.keyboard.press('Escape')
+    await expect(button('КБЖУ')).toBeFocused()
+    await tab(page, label('По порядку'))
+    await tab(page, page.locator('.card').first())
+    await enter()
+    await expect(page.getByText('Как приготовить')).toBeVisible()
+    await expect(button('Магазины рядом')).toBeEnabled()
+    await tab(page, button('К поиску'))
+    await tab(page, label('На порцию'))
+    const ingredients = page.getByRole('heading', { name: 'Ингредиенты' })
+    const before = await ingredients.boundingBox()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('.nutrition')).toContainText('683')
+    await expect(page.locator('.nutrition dd')).toHaveCount(4)
+    expect(await ingredients.boundingBox()).toEqual(before)
+    await page.keyboard.press('ArrowLeft')
+    await expect(page.locator('.nutrition')).toContainText('341,5')
+    await tab(page, button('Магазины рядом'))
+    const steps = await page.getByRole('checkbox').all()
+    expect(steps.length).toBeGreaterThan(0)
+    for (const step of steps) {
+        await tab(page, step)
+        await page.keyboard.press('Space')
+        await expect(step).toBeChecked()
+    }
+    await expect(page.getByText('Готово! Приятного аппетита')).toBeVisible()
+    for (const step of steps.slice(0, -1).reverse()) await tab(page, step, 'Shift+Tab')
+    await tab(page, button('Магазины рядом'), 'Shift+Tab')
+    await tab(page, label('На порцию'), 'Shift+Tab')
+    await tab(page, button('К поиску'), 'Shift+Tab')
+    await tab(page, link('Мой рецепт'), 'Shift+Tab')
+    await enter()
+    await expect(label('Логин')).toBeVisible()
+    await expect(label('Логин')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(link('Мой рецепт')).toBeFocused()
+    await expect(page.getByText('Как приготовить')).toBeVisible()
+    await enter()
+    await expect(label('Логин')).toBeFocused()
+    await type(process.env.DEMO_LOGIN || 'demo')
+    await tab(page, label('Пароль'))
+    await type(process.env.DEMO_PASSWORD)
+    await tab(page, button('Войти'))
+    await enter()
+    await expect(label('Название')).toBeVisible()
+    await expect(label('Название')).toBeFocused()
+    await type('Проверка с клавиатуры')
+    for (const name of ['Порции', 'Минуты', 'Продукт 1', 'Граммы']) await tab(page, label(name))
+    await tab(page, button('Добавить продукт'))
+    await tab(page, label('Шаги приготовления'))
+    await type('Запеките филе.')
+    await tab(page, button('Сохранить черновик'))
+    await enter()
+    await expect(page.getByRole('dialog').getByRole('status')).toContainText('Черновик сохранён')
+    await check(page)
+})
+
+test('КБЖУ — фон остаётся на месте, точный ввод и ползунки связаны', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('.card')).toHaveCount(9)
+    await page.evaluate(() => document.fonts.ready)
+    const dialog = page.getByRole('dialog')
+    const toggle = page.getByRole('button', { name: 'КБЖУ' })
+    const positions = () =>
+        page
+            .locator('.card img')
+            .evaluateAll((imgs) => imgs.map((img) => img.getBoundingClientRect().toJSON()))
+    const initial = await positions()
+    expect(initial.length).toBe(9)
+    await toggle.click()
+    await expect(dialog).toBeVisible()
+    expect(await positions()).toEqual(initial)
+    await check(page)
+    const kcal = page.getByLabel('Калории до, ккал')
+    const slider = page.getByLabel('Калории до — ползунок')
+    const low = page.getByLabel('Калории от, ккал')
+    await low.fill('600')
+    await kcal.fill('500')
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Применить' })).toBeDisabled()
+    await page.getByRole('button', { name: 'Сбросить фильтры' }).click()
+    const rail = await page.locator('.rail').first().boundingBox()
+    await page.mouse.move(rail.x + rail.width - 1, rail.y + 21)
+    await page.mouse.down()
+    await page.mouse.move(rail.x + (rail.width * 500) / 1200 + 5, rail.y + 21)
+    await page.mouse.up()
+    await expect(kcal).toHaveValue('500')
+    await page.locator('.rail').first().getByText('300', { exact: true }).click()
+    await expect(low).toHaveValue('300')
+    await low.fill('')
+    await kcal.fill('1500')
+    await expect(slider).toHaveValue('1500')
+    await kcal.fill('501')
+    await expect(slider).toHaveValue('501')
+    await slider.press('ArrowLeft')
+    await expect(kcal).toHaveValue('500')
+    await page.getByRole('button', { name: 'Применить' }).click()
+    await page.getByRole('button', { name: 'Убрать ограничение до 500 ккал' }).click()
+    await expect(page.locator('.card')).toHaveCount(9)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const width of [320, 360, 390, 430, 768, 820, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 844 })
+        await page.getByLabel('Меньше ккал').check()
+        const padding = await page.locator('.choices span').evaluateAll((labels) =>
+            labels.map((el) => {
+                const r = document.createRange()
+                r.selectNodeContents(el)
+                return (el.clientWidth - r.getBoundingClientRect().width) / 2
+            }),
+        )
+        expect(Math.min(...padding)).toBeGreaterThan(3)
+        await toggle.click()
+        await expect(dialog).toBeVisible()
+        expect(await dialog.evaluate((el) => el.getAnimations().length)).toBe(0)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        await expect(kcal).toHaveValue('')
+        await kcal.fill('100')
+        await page.keyboard.press('Escape')
+        await expect(dialog).not.toBeVisible()
+    }
+})
+
+test('загрузка, режим без фотографий и единый переход темы', async ({ page }) => {
+    const images = []
+    page.on('request', (request) => {
+        if (request.url().includes('/food/')) images.push(request.url())
+    })
+    let release
+    const gate = new Promise((resolve) => {
+        release = resolve
+    })
+    await page.route('**/api/v1/recipes/*', async (route) => {
+        await gate
+        await route.continue()
+    })
+    await page.goto('/')
+    await expect(page.locator('.card-shell .plate').first()).toBeVisible()
+    await expect(page.locator('.results a')).toHaveCount(0)
+    release()
+    await expect(page.locator('.card img')).toHaveCount(9)
+    await expect(page.locator('.card-shell')).toHaveCount(0)
+    const hide = page.getByRole('button', { name: 'Скрыть фотографии' })
+    await hide.click()
+    await expect(page.locator('.plate')).toHaveCount(0)
+    images.length = 0
+    await page.reload()
+    await expect(page.locator('.card')).toHaveCount(9)
+    await page.locator('.card').first().click()
+    await expect(page.locator('.summary h1')).toBeVisible()
+    await expect(page.locator('.plate')).toHaveCount(0)
+    expect(images).toEqual([])
+    await page.getByRole('button', { name: 'Показать фотографии' }).click()
+    await expect(page.locator('.summary img')).toBeVisible()
+    await page.getByRole('button', { name: 'Включить тёмную тему' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('html')).not.toHaveClass(/appearance/)
+    await expect(page.locator('.summary .plate')).toHaveCSS('view-transition-name', 'recipe-photo')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.getByRole('button', { name: 'Включить светлую тему' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+})

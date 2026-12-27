@@ -1,0 +1,9 @@
+**
+!index.html
+!src/
+!src/**
+!vite.config.js
+!package*.json
+!nginx.conf
+!public/
+!public/**

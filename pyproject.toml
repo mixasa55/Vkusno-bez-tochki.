@@ -1,22 +1,35 @@
 [project]
 name = "recipes"
-version = "0.1.0"
+version = "0.15.0"
 description = "Backend of the recipe matching service «Вкусно без точки»"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "aio-pika>=10.2.8",
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "asyncpg>=0.32.0",
     "fastapi[standard]>=0.115",
+    "psycopg[binary]>=3.3.11",
     "pydantic-settings>=2.7",
+    "pyjwt>=2.15.1",
+    "redis>=8.2.1",
+    "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=25.1",
 ]
 
 [dependency-groups]
 dev = [
+    "asyncpg-stubs>=0.32.0",
     "httpx>=0.28",
+    "jsonschema>=4.26.0",
     "mypy>=1.14",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "pytest-cov>=6.0",
+    "pytest-randomly>=5.1.0",
+    "pytest-xdist>=3.9.0",
+    "pyyaml>=6.0.5",
     "ruff>=0.9",
 ]
 
@@ -42,9 +55,11 @@ warn_unused_ignores = true
 warn_return_any = true
 
 [tool.pytest.ini_options]
+markers=["unit: pure and in-process", "integration: database", "contract: API", "e2e: end to end", "slow: external or expensive"]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
 pythonpath = ["."]
+asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [build-system]

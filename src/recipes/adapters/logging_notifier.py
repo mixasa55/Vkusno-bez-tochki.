@@ -16,5 +16,4 @@ class LoggingNotifier:
         structlog.get_logger().info(
             "recipe_created_notified",
             recipe_id=recipe_id,
-            title=title,
         )

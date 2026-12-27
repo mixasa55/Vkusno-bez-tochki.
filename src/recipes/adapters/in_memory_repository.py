@@ -9,8 +9,8 @@ class InMemoryRecipeRepository:
     def __init__(self) -> None:
         self._recipes: dict[RecipeId, Recipe] = {}
 
-    def add(self, recipe: Recipe) -> None:
+    async def add(self, recipe: Recipe) -> None:
         self._recipes[recipe.id] = recipe
 
-    def get(self, recipe_id: RecipeId) -> Recipe | None:
+    async def get(self, recipe_id: RecipeId) -> Recipe | None:
         return self._recipes.get(recipe_id)

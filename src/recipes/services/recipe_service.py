@@ -52,7 +52,7 @@ class RecipeService:
         self._notifier = notifier
         self._policy_for = policy_for
 
-    def create(self, request: RecipeRequest) -> Recipe:
+    async def create(self, request: RecipeRequest) -> Recipe:
         policy = self._policy_for(request.kind)
 
         rules.require_known_ingredients(
@@ -75,7 +75,7 @@ class RecipeService:
         portion = recipe.portion_nutrition(self._nutrition_by_ingredient(recipe))
         rules.require_kcal_at_most(portion, policy.max_kcal_per_portion)
 
-        self._repository.add(recipe)
+        await self._repository.add(recipe)
         self._notifier.recipe_created(recipe.id, recipe.title)
 
         structlog.get_logger().info(
@@ -86,8 +86,8 @@ class RecipeService:
         )
         return recipe
 
-    def get(self, recipe_id: RecipeId) -> Recipe:
-        recipe = self._repository.get(recipe_id)
+    async def get(self, recipe_id: RecipeId) -> Recipe:
+        recipe = await self._repository.get(recipe_id)
         if recipe is None:
             raise RecipeNotFound(f"recipe {recipe_id} not found")
         return recipe

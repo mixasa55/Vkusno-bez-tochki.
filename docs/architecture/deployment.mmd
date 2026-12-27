@@ -1,0 +1,15 @@
+flowchart LR
+  Dev[GitHub Actions] -->|push main SHA| Registry[GHCR]
+  Dev -->|SSH pinned host| Host
+  Registry -->|pull digest| Host
+  Browser[Браузер] -->|HTTPS| TLS[Прокси стенда]
+  subgraph Host[Стенд Docker Compose]
+    TLS --> UI[Nginx и Vue]
+    UI --> API[FastAPI 8080]
+    API --> DB[(PostgreSQL 17)]
+    API --> Cache[(Redis)]
+    Importer[Сбор цен] --> DB
+    Worker[Worker] --> DB
+    Worker <-->|prices.updated| Broker[RabbitMQ]
+    Worker --> Cache
+  end
