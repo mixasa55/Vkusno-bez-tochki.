@@ -1,0 +1,67 @@
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: 'sha- followed by the full commit hash', required: true}
+      web_digest: {description: Web digest, required: true}
+      digest: {description: 'sha256 digest from the image job', required: true}
+      mode: {type: choice, options: [deploy, rollback], required: true}
+permissions: {contents: read, packages: read}
+concurrency: {group: staging, cancel-in-progress: false}
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: staging
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      WEB_DIGEST: ${{ inputs.web_digest }}
+      DIGEST: ${{ inputs.digest }}
+      MODE: ${{ inputs.mode }}
+      HOST: ${{ secrets.DEPLOY_HOST }}
+      USERNAME: ${{ secrets.DEPLOY_USER }}
+      ORIGIN: ${{ vars.STAND_URL }}
+    steps:
+      - name: Check published reference
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ $TAG =~ ^sha-[0-9a-f]{40}$ && $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/recipes
+          got=$(docker buildx imagetools inspect "$repo:$TAG" --format '{{.Manifest.Digest}}')
+          test "$got" = "$DIGEST"
+          [[ $WEB_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(docker buildx imagetools inspect "$repo-web:$TAG" --format '{{.Manifest.Digest}}')" = "$WEB_DIGEST"
+          {
+            echo "WEB_IMAGE=$repo-web@$WEB_DIGEST"
+            echo "RECIPE_IMAGE=$repo@$DIGEST"
+            echo "REV=${TAG#sha-}"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REV }}
+      - name: Apply on staging
+        env:
+          PRIVATE_KEY: ${{ secrets.DEPLOY_KEY }}
+          HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          MQ_PASSWORD: ${{ secrets.MQ_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$HOST_KEYS" > ~/.ssh/known_hosts
+          target="$USERNAME@$HOST"
+          ssh "$target" 'mkdir -p recipes && chmod 700 recipes'
+          scp compose.prod.yaml scripts/deploy.sh "$target:recipes/"
+          [[ $DB_PASSWORD =~ ^[A-Za-z0-9_-]+$ && $MQ_PASSWORD =~ ^[A-Za-z0-9_-]+$ && $SIGNING_KEY =~ ^[A-Za-z0-9_-]{32,}$ ]]
+          printf 'WEB_IMAGE=%s\nRECIPE_IMAGE=%s\nDB_PASSWORD=%s\nMQ_PASSWORD=%s\nSIGNING_KEY=%s\nWEB_ORIGIN=%s\n' \
+            "$WEB_IMAGE" "$RECIPE_IMAGE" "$DB_PASSWORD" "$MQ_PASSWORD" "$SIGNING_KEY" "$ORIGIN" |
+            ssh "$target" 'cd recipes && umask 077 && cat > .env.tmp && mv .env.tmp .env'
+          printf '%s\n' "$TAG" "$MODE" "$GITHUB_ACTOR" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" |
+            ssh "$target" 'cd recipes && read -r tag && read -r mode && read -r actor && read -r url && sh deploy.sh "$tag" "$mode" "$actor" "$url"'
+          curl -fsS "$ORIGIN/version" | jq -e --arg tag "$TAG" '.version==$tag'
+      - if: always()
+        run: echo "$MODE $TAG ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"

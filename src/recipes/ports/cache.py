@@ -1,0 +1,13 @@
+from typing import Protocol
+
+from recipes.domain.events import PricesUpdated
+
+
+class PriceCache(Protocol):
+    async def read(self) -> list[dict] | None: ...
+    async def write(self, rows: list[dict]) -> None: ...
+    async def clear(self) -> None: ...
+
+
+class EventBus(Protocol):
+    async def send(self, event: PricesUpdated) -> None: ...

@@ -1,41 +1,80 @@
 name: recipes
+x-app: &app
+  image: ${RECIPE_IMAGE:-recipes:local}
+  build:
+    context: .
+    args:
+      APP_VERSION: ${APP_VERSION:-0.0.0-dev}
+  environment:
+    DATABASE_URL: postgresql://recipes:recipes@db:5432/recipes
+    CACHE_URL: redis://cache:6379/0
+    BROKER_URL: amqp://recipes:recipes@broker:5672/
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    ENVIRONMENT: development
+  restart: unless-stopped
 
 services:
-  api:
-    build:
-      context: .
-      args:
-        APP_VERSION: ${APP_VERSION:-0.0.0-dev}
-    ports:
-      - "8080:8080"
-    environment:
-      DATABASE_URL: postgresql://recipes:recipes@db:5432/recipes
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      ENVIRONMENT: ${ENVIRONMENT:-development}
-      PORT: 8080
+  frontend:
+    build: ./frontend
+    image: ${WEB_IMAGE:-recipes-web:local}
+    ports: ["127.0.0.1:3001:8080"]
     depends_on:
-      db:
-        condition: service_healthy
-    restart: unless-stopped
-
+      api: {condition: service_started}
+  api:
+    <<: *app
+    command: ["sh", "-ec", "alembic upgrade head && python scripts/seed.py && exec python -m recipes"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      db: {condition: service_healthy}
+  worker:
+    <<: *app
+    command: ["python", "-m", "recipes.worker"]
+    healthcheck: {disable: true}
+    depends_on:
+      db: {condition: service_healthy}
+      broker: {condition: service_started}
+      cache: {condition: service_started}
+  importer:
+    <<: *app
+    command: ["python", "scripts/importer.py"]
+    healthcheck: {disable: true}
+    depends_on:
+      db: {condition: service_healthy}
   db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: recipes
       POSTGRES_PASSWORD: recipes
       POSTGRES_DB: recipes
-    volumes:
-      - pgdata:/var/lib/postgresql/data
+    volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U recipes -d recipes"]
       interval: 3s
       timeout: 3s
       retries: 10
-      start_period: 5s
-    # The port is not published: the service reaches the database over
-    # the internal Compose network. Uncomment to connect from the host.
-    # ports:
-    #   - "5432:5432"
+    ports: ["127.0.0.1:5432:5432"]
+  cache:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  broker:
+    image: rabbitmq:4-management-alpine
+    hostname: broker
+    environment:
+      RABBITMQ_DEFAULT_USER: recipes
+      RABBITMQ_DEFAULT_PASS: recipes
+    volumes: ["brokerdata:/var/lib/rabbitmq"]
+    ports: ["127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD","rabbitmq-diagnostics","-q","check_running"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
 volumes:
   pgdata:
+  brokerdata:

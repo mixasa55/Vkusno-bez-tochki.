@@ -55,3 +55,7 @@ class KcalLimitExceeded(DomainError):
 
 class RecipeNotFound(DomainError):
     """No recipe with the given id."""
+
+
+class RecipeConflict(DomainError):
+    """The recipe key is already taken."""

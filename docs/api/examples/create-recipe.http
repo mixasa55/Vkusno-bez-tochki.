@@ -1,0 +1,23 @@
+@base = http://localhost:8080/api/v1
+
+POST {{base}}/recipes/search
+Content-Type: application/json
+
+{"ingredients":["курица","рис"],"max_kcal":500}
+
+### Локальные переменные пароль и маркер задаются в клиенте
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{"login":"demo","password":"{{password}}"}
+
+### Повторить дважды, затем изменить название с тем же ключом
+POST {{base}}/recipes
+Content-Type: application/json
+Authorization: Bearer {{access}}
+Idempotency-Key: 00000000-0000-4000-8000-000000000001
+
+{"title":"Омлет","kind":"everyday","servings":1,"cooking_time_min":10,"ingredients":[{"ingredient_id":"ing-egg","amount_g":100}],"steps":[]}
+
+### Открыть Location без маркера
+GET {{base}}/recipes/{{id}}

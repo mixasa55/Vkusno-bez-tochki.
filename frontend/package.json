@@ -1,0 +1,40 @@
+{
+  "name": "vkusno",
+  "private": true,
+  "type": "module",
+  "version": "0.15.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "schemas": "node scripts/generate-schemas.js",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run tests/unit",
+    "test:contract": "vitest run tests/contract",
+    "test:e2e": "playwright test --project=e2e",
+    "test:a11y": "playwright test --project=a11y"
+  },
+  "dependencies": {
+    "@fontsource-variable/onest": "^6.0.1",
+    "ajv": "^8.21.0",
+    "ajv-formats": "^3.0.1",
+    "lucide-vue-next": "^1.0.0",
+    "vue": "^3.5.48",
+    "vue-router": "^4.6.5"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.1",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vue/test-utils": "^2.6.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-vue": "^10.14.0",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

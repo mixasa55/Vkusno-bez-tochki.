@@ -34,3 +34,9 @@ htmlcov/
 # Логи и временные файлы
 *.log
 tmp/
+
+.schemathesis/
+.hypothesis/
+
+playwright-report/
+test-results/

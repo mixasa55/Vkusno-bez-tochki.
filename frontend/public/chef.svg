@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 295" fill="none" stroke="#171519" stroke-linecap="round" stroke-linejoin="round" stroke-width="5">
+  <ellipse cx="187" cy="279" rx="93" ry="6" fill="#141416" stroke="none"/>
+  <!-- A flying stride. The dark keyline keeps each limb distinct from the white. -->
+  <path d="M167 177Q162 243 108 214M220 183Q222 224 275 222M106 116C76 151 36 142 44 100M274 112Q317 150 337 103" stroke-width="24"/>
+  <path d="M167 177Q162 243 108 214M220 183Q222 224 275 222M106 116C76 151 36 142 44 100M274 112Q317 150 337 103" stroke="#ffbf13" stroke-width="15"/>
+  <!-- Sneakers -->
+  <g transform="translate(103 213) rotate(45) scale(-1 1)">
+    <path fill="#fffdf5" d="M-19-13Q0-8 17-17L20 7H-16Z"/>
+    <path fill="#ff7054" d="M-20 1Q-13-6-3-1Q9 4 17-8C24-16 29-8 32-2C59-10 73 4 70 27H-21Q-28 15-20 1Z"/>
+    <path fill="#fffdf5" d="M45 24Q43 3 58 0Q73 8 70 25ZM-24 23Q17 28 70 21Q76 33 65 34Q33 40-21 34Q-28 33-24 23Z"/>
+    <path d="M17 3 22 10M29 2 34 9" stroke-width="4"/>
+  </g>
+  <g transform="translate(272 220) rotate(-23)">
+    <path fill="#fffdf5" d="M-19-15Q0-8 17-17L20 7H-16Z"/>
+    <path fill="#ff7054" d="M-20 1Q-13-6-3-1Q9 4 17-8C24-16 29-8 32-2C59-10 73 4 70 27H-21Q-28 15-20 1Z"/>
+    <path fill="#fffdf5" d="M45 24Q43 3 58 0Q73 8 70 25ZM-24 23Q17 28 70 21Q76 33 65 34Q33 40-21 34Q-28 33-24 23Z"/>
+    <path d="M17 3 22 10M29 2 34 9" stroke-width="4"/>
+  </g>
+  <!-- Slotted turner and gripping glove -->
+  <g transform="translate(51 92) rotate(-15)">
+    <path fill="#ffcf26" d="M-7 40V-30Q-27-36-27-45V-73Q-27-82-18-82H18Q27-82 27-73V-45Q27-36 7-30V40Q0 49-7 40Z"/>
+    <path d="M-13-69V-47M0-69V-47M13-69V-47" stroke-width="6"/>
+    <path fill="#fffdf5" d="M-12 17C-24 17-28 7-24 1Q-30-8-22-14C-24-26-7-29 3-23C14-33 23-25 23-14Q31 3 15 16Z"/>
+    <path d="M3-23C-14-10-2 2 9-9M-22-14H-13M-24 1H-13" stroke-width="4"/>
+    <rect x="-18" y="13" width="38" height="13" rx="6" fill="#fffdf5"/>
+  </g>
+  <!-- Thumbs up -->
+  <g transform="translate(338 85) rotate(17)">
+    <path fill="#fffdf5" d="M-17 20Q-34 4-23-15C-20-21-19-25-20-32C-22-48-2-45 0-27L0-17H16Q32-16 26-3Q33 5 24 11Q26 23 10 23Z"/>
+    <path d="M26-3H12M24 11H10M0-17Q-6-7-16-6" stroke-width="4"/>
+    <rect x="-21" y="17" width="39" height="13" rx="6" fill="#fffdf5"/>
+  </g>
+  <!-- Same silhouette and wink as the wordmark -->
+  <g transform="translate(82 14) rotate(6 109 94)">
+    <path fill="#fffdf5" stroke-width="6" d="M92 13C119-4 149 5 163 29C176 50 213 47 214 83C216 116 189 121 179 143C165 176 142 191 106 180C81 172 43 185 30 157C22 139 1 124 6 98C10 76 31 66 40 48C51 26 70 26 92 13Z"/>
+    <g transform="rotate(-11 109 94)">
+      <circle cx="109" cy="94" r="64" fill="#ffbf13" stroke-width="6"/>
+      <ellipse cx="85" cy="81" rx="8" ry="15" fill="#171519" stroke="none"/>
+      <path d="M119 83Q132 64 145 82M73 105C87 131 131 134 147 101" stroke-width="9"/>
+      <path fill="#ff7054" stroke-width="6" d="M107 125C108 143 129 148 140 134Q149 122 140 113C130 121 119 125 107 125Z"/>
+      <path d="m125 122 4 7" stroke-width="4"/>
+    </g>
+  </g>
+  <path stroke="#fffdf5" d="M84 38 73 25M101 28 97 11M39 148 15 150M49 159 38 163M328 155 344 162M320 168 326 176"/>
+  <path fill="#ffcf26" stroke="none" d="M281 8Q282 27 298 29Q282 31 281 50Q279 31 263 29Q279 27 281 8Z"/>
+</svg>

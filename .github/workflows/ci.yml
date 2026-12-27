@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  schedule:
+    - cron: '0 1 * * 1'
   pull_request:
     branches: [main]
   push:
@@ -10,6 +12,30 @@ jobs:
   backend:
     name: Backend checks
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://recipes:recipes@localhost:5432/recipes_test
+      TEST_DATABASE_URL: postgresql://recipes:recipes@localhost:5432/recipes_test
+      TEST_CACHE_URL: redis://127.0.0.1:6379/0
+      TEST_BROKER_URL: amqp://recipes:recipes@127.0.0.1:5672/
+    services:
+      cache:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+      broker:
+        image: rabbitmq:4-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: recipes
+          RABBITMQ_DEFAULT_PASS: recipes
+        ports: ["5672:5672"]
+        options: --health-cmd "rabbitmq-diagnostics -q check_running" --health-interval 5s --health-retries 15
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: recipes
+          POSTGRES_PASSWORD: recipes
+          POSTGRES_DB: recipes_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U recipes" --health-interval 2s --health-retries 15
     steps:
       - uses: actions/checkout@v4
 
@@ -37,8 +63,56 @@ jobs:
             exit 1
           fi
 
+      - name: Migrate and seed
+        run: |
+          uv run alembic upgrade head
+          uv run python scripts/seed.py
+          ! grep -nE '(fetch|execute)[a-z]*\(f"' src/recipes/adapters/*.py
+      - name: Contract
+        run: |
+          uv run python scripts/openapi.py --check
+          npx -y @redocly/cli lint docs/api/openapi.yaml
+          uv run python -m recipes > /tmp/recipes-test.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          sleep 3
+          SAMPLE_USER="test-$(openssl rand -hex 12)"
+          SAMPLE_PASS=$(openssl rand -hex 18)
+          export SAMPLE_USER SAMPLE_PASS
+          printf '%s\n' "$SAMPLE_PASS" | uv run python scripts/account.py "$SAMPLE_USER"
+          uvx --from schemathesis@4.36.5 python scripts/contract_session.py
+          unset SAMPLE_PASS SAMPLE_USER
+          SCHEMATHESIS_HOOKS=scripts.contract_hooks uvx schemathesis@4.36.5 run docs/api/openapi.yaml --url http://127.0.0.1:8080 --checks all --max-examples 50 --seed 41
       - name: Tests
-        run: uv run pytest --cov=src/recipes --cov-report=term-missing --cov-fail-under=70
+        run: |
+          uv run python scripts/boundary.py
+          uv run pytest -m unit --randomly-seed=17
+          uv run pytest -m unit --cov=src/recipes --cov-branch --cov-fail-under=70
+          timeout 60s uv run pytest --cov=src/recipes --cov-branch --cov-report=term-missing --cov-fail-under=70
+
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run python scripts/traceability.py
+      - run: |
+          uv export --no-dev --no-emit-project --frozen -o /tmp/requirements.txt
+          uvx pip-audit -r /tmp/requirements.txt --no-deps --disable-pip
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  mutation:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run python scripts/mutations.py
 
   language:
     name: Glossary matches the code
@@ -79,22 +153,66 @@ jobs:
           exit $failed
 
   image:
-    name: Docker image builds
+    name: Tested runtime
+    needs: [backend, language, docs-check, quality]
     runs-on: ubuntu-latest
+    permissions: {contents: read, packages: write}
+    env:
+      COMPOSE_PROJECT_NAME: recipes-ci
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t recipes:ci .
-      - name: Container answers /health
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Web checks
+        working-directory: frontend
         run: |
-          docker run -d --name probe \
-            -e DATABASE_URL=postgresql://b:b@localhost:5432/b \
-            -p 8080:8080 recipes:ci
-          for i in $(seq 1 20); do
-            curl -fsS http://localhost:8080/health && break || sleep 1
-          done
-          curl -fsS http://localhost:8080/health
-          docker rm -f probe
+          npm ci
+          npm run schemas
+          git diff --exit-code -- src/api/schemas.js
+          npm run lint
+          npm test
+          npm run test:contract
+          npx playwright install --with-deps chromium --only-shell
+      - name: Choose immutable version
+        run: |
+          echo "WEB_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/recipes-web:sha-$GITHUB_SHA" >> "$GITHUB_ENV"
+          echo "RECIPE_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/recipes:sha-$GITHUB_SHA" >> "$GITHUB_ENV"
+      - name: Build once and verify
+        run: |
+          docker build --build-arg APP_VERSION="sha-$GITHUB_SHA" -t "$RECIPE_IMAGE" .
+          docker build -t "$WEB_IMAGE" frontend
+          docker compose up --no-build -d --wait db api frontend
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://localhost:8080/api/v1/health
+          curl -fsS http://localhost:8080/version | jq -e --arg v "sha-$GITHUB_SHA" '.version==$v'
+          sh scripts/image-check.sh "$RECIPE_IMAGE"
+      - name: Test full journey and accessibility
+        run: |
+          DEMO_PASSWORD=$(openssl rand -hex 18)
+          export DEMO_PASSWORD
+          printf '%s\n' "$DEMO_PASSWORD" | docker compose exec -T api python scripts/account.py demo
+          cd frontend
+          npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+      - name: Publish verified image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$RECIPE_IMAGE"
+          docker push "$WEB_IMAGE"
+          docker image inspect "$WEB_IMAGE" --format '{{index .RepoDigests 0}}' >> "$GITHUB_STEP_SUMMARY"
+          docker image inspect "$RECIPE_IMAGE" --format '{{index .RepoDigests 0}}' >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: docker compose down -v
 
   docs-check:
     name: Проверка документации
@@ -171,7 +289,7 @@ jobs:
             [ -e "$f" ] || continue
             base=$(basename "$f")
             grep -q "$base" docs/adr/README.md || { echo "::error file=$f::Запись не упоминается в указателе docs/adr/README.md"; fail=1; }
-            grep -qE '^\- \*\*Статус\*\*: (Принято|Предложено|Заменено|Отклонено)' "$f" || { echo "::error file=$f::Не заполнен статус"; fail=1; }
+            grep -qE '^- \*\*Статус\*\*: (Принято|Предложено|Заменено|Отклонено)' "$f" || { echo "::error file=$f::Не заполнен статус"; fail=1; }
             grep -q '^## Контекст' "$f" || { echo "::error file=$f::Нет раздела «Контекст»"; fail=1; }
             grep -q '^## Решение' "$f" || { echo "::error file=$f::Нет раздела «Решение»"; fail=1; }
             grep -q '^## Последствия' "$f" || { echo "::error file=$f::Нет раздела «Последствия»"; fail=1; }
